@@ -89,6 +89,20 @@ export default function Home() {
         count: parseInt(formData.count, 10)
       };
 
+      // 先に画面の数字だけ「仮」で即座に更新する（オプティミスティック更新）
+      const submittedCount = payload.count;
+      setStats(prev => {
+        const newTotal = prev.total + submittedCount;
+        const newByBunku = prev.byBunku.map(b => 
+          b.bunku === formData.bunku ? { ...b, total: b.total + submittedCount } : b
+        );
+        const newByHonbu = prev.byHonbu.map(h => 
+          h.bunku === formData.bunku && h.honbu === formData.honbu 
+            ? { ...h, total: h.total + submittedCount } : h
+        );
+        return { total: newTotal, byBunku: newByBunku, byHonbu: newByHonbu };
+      });
+
       const res = await fetch('/api/submissions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -106,12 +120,15 @@ export default function Home() {
           text: isNegative ? '対話数を減算（相殺）しました！' : '対話数を記録し、桜の木が成長しました！' 
         });
         setFormData(prev => ({ ...prev, count: '' }));
+        // 裏側で本物の最新データを取得し直して同期する
         fetchStats();
       } else {
         setMessage({ type: 'error', text: '入力エラーが発生しました。もう一度お試しください。' });
+        fetchStats(); // エラー時は元の数字に戻す
       }
     } catch (err) {
       setMessage({ type: 'error', text: '通信エラーが発生しました。' });
+      fetchStats(); // エラー時は元の数字に戻す
     } finally {
       setLoading(false);
     }
