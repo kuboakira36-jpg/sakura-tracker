@@ -38,7 +38,7 @@ export default function Home() {
 
   const fetchStats = async () => {
     try {
-      const res = await fetch('/api/stats');
+      const res = await fetch(`/api/stats?t=${new Date().getTime()}`, { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
         
