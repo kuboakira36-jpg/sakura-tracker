@@ -7,13 +7,21 @@ export async function GET() {
   try {
     // データの全件を取得してサーバーサイドで集計します
     // （※本格的な運用ではSupabaseのRPC関数を使うと高速ですが、今回はシンプルな移行とします）
-    const { data: rows, error } = await supabase
-      .from('submissions')
-      .select('bunku, honbu, count');
+    // データと設定情報を並行して取得します
+    const [statsResult, settingsResult] = await Promise.all([
+      supabase.from('submissions').select('bunku, honbu, count'),
+      supabase.from('settings').select('item_name, target_count').eq('id', 1).single()
+    ]);
 
-    if (error) {
-      console.error('Supabase Select Error:', error);
+    if (statsResult.error) {
+      console.error('Supabase Select Error:', statsResult.error);
       return NextResponse.json({ error: 'Database Error' }, { status: 500 });
+    }
+
+    const rows = statsResult.data;
+    let settings = { item_name: '対話数', target_count: 500 };
+    if (!settingsResult.error && settingsResult.data) {
+      settings = settingsResult.data;
     }
 
     let total = 0;
@@ -41,6 +49,7 @@ export async function GET() {
       total,
       byBunku,
       byHonbu,
+      settings
     });
   } catch (error) {
     console.error('Stats error:', error);

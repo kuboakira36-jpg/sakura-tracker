@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import styles from '../page.module.css';
 
 export default function AdminPage() {
@@ -12,6 +12,29 @@ export default function AdminPage() {
   const [deleteId, setDeleteId] = useState('');
   const [message, setMessage] = useState({ type: '', text: '' });
   const [loading, setLoading] = useState(false);
+
+  // 設定変更用の状態
+  const [itemName, setItemName] = useState('対話数');
+  const [targetCount, setTargetCount] = useState('500');
+
+  useEffect(() => {
+    if (!isUnlocked) return;
+    
+    // 現在の設定情報を取得してフォームの初期値にする
+    const fetchCurrentSettings = async () => {
+      try {
+        const res = await fetch('/api/settings');
+        if (res.ok) {
+          const data = await res.json();
+          setItemName(data.item_name || '対話数');
+          setTargetCount(String(data.target_count || 500));
+        }
+      } catch (err) {
+        console.error('Failed to fetch settings:', err);
+      }
+    };
+    fetchCurrentSettings();
+  }, [isUnlocked]);
 
   const handleLogin = (e) => {
     e.preventDefault();
@@ -80,6 +103,67 @@ export default function AdminPage() {
     }
   };
 
+  const handleSettingsChange = async (e) => {
+    e.preventDefault();
+    if (!itemName.trim() || !targetCount || isNaN(parseInt(targetCount, 10))) {
+      alert('項目名と目標数を正しく入力してください。');
+      return;
+    }
+
+    const confirmMsg = `【重要】設定を変更すると、以下の処理が実行されます。\n\n` +
+      `1. これまでの全履歴データをCSVとして自動的にダウンロード（バックアップ）します。\n` +
+      `2. データベース内の履歴データがすべて消去（IDもリセット）されます。\n` +
+      `3. 表示項目名が「${itemName}」に、目標数が「${targetCount}」に変更されます。\n\n` +
+      `本当に変更してよろしいですか？`;
+
+    if (!window.confirm(confirmMsg)) return;
+
+    setLoading(true);
+    setMessage({ type: '', text: '' });
+
+    try {
+      // 1. まず現在の全データをCSVとしてダウンロードする
+      const exportRes = await fetch('/api/admin/export');
+      if (exportRes.ok) {
+        const blob = await exportRes.blob();
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `submissions_backup_${new Date().toISOString().slice(0, 10)}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.URL.revokeObjectURL(url);
+      } else {
+        if (!window.confirm('データのバックアップ（CSV）の作成に失敗しました。バックアップを作成せずに設定変更と全データ消去を実行しますか？')) {
+          setLoading(false);
+          return;
+        }
+      }
+
+      // 2. 設定の変更および全履歴クリアをAPIに要求する
+      const res = await fetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          item_name: itemName,
+          target_count: parseInt(targetCount, 10)
+        })
+      });
+
+      const data = await res.json();
+      if (res.ok) {
+        setMessage({ type: 'success', text: `設定を変更し、これまでのデータをクリアしました（項目名: ${itemName} / 目標数: ${targetCount}）` });
+      } else {
+        setMessage({ type: 'error', text: data.error || '設定の変更に失敗しました。' });
+      }
+    } catch (err) {
+      setMessage({ type: 'error', text: '通信エラーが発生しました。' });
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <main className={styles.container} style={{ maxWidth: '600px' }}>
       <h1 className={styles.title} style={{ fontSize: '2rem' }}>管理者画面</h1>
@@ -107,6 +191,41 @@ export default function AdminPage() {
               </div>
             )}
             
+            {/* 基本設定の変更 */}
+            <div>
+              <h2 style={{ marginBottom: '1rem', color: 'var(--text-main)', borderBottom: '1px solid #e2e8f0', paddingBottom: '0.5rem' }}>基本設定の変更</h2>
+              <p style={{ marginBottom: '1.5rem', color: 'var(--text-muted)', fontSize: '0.9rem' }}>
+                アプリの表示項目名と目標数をカスタマイズします。変更時に現在のデータは自動的にダウンロードされ、履歴はすべてリセットされます。
+              </p>
+              <form onSubmit={handleSettingsChange} style={{ display: 'flex', flexDirection: 'column', gap: '1rem', background: 'rgba(255,255,255,0.5)', padding: '1.5rem', borderRadius: '8px' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', textAlign: 'left' }}>
+                  <label style={{ fontSize: '0.9rem', fontWeight: 'bold', color: 'var(--text-main)' }}>項目名（例：対話数、訪問数、読書数）</label>
+                  <input 
+                    type="text" 
+                    value={itemName}
+                    onChange={(e) => setItemName(e.target.value)}
+                    className={styles.input}
+                    required
+                    style={{ width: '100%' }}
+                  />
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', textAlign: 'left' }}>
+                  <label style={{ fontSize: '0.9rem', fontWeight: 'bold', color: 'var(--text-main)' }}>目標数</label>
+                  <input 
+                    type="number" 
+                    value={targetCount}
+                    onChange={(e) => setTargetCount(e.target.value)}
+                    className={styles.input}
+                    required
+                    style={{ width: '100%' }}
+                  />
+                </div>
+                <button type="submit" disabled={loading} className={styles.button} style={{ marginTop: '0.5rem', background: '#3182ce', width: '100%' }}>
+                  設定を変更してデータをリセットする
+                </button>
+              </form>
+            </div>
+
             {/* エクスポート機能 */}
             <div>
               <h2 style={{ marginBottom: '1rem', color: 'var(--text-main)', borderBottom: '1px solid #e2e8f0', paddingBottom: '0.5rem' }}>データのエクスポート</h2>

@@ -17,6 +17,7 @@ export default function Home() {
     count: ''
   });
   const [stats, setStats] = useState({ total: 0, byBunku: [], byHonbu: [] });
+  const [settings, setSettings] = useState({ item_name: '対話数', target_count: 500 });
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState({ type: '', text: '' });
 
@@ -61,6 +62,10 @@ export default function Home() {
           byBunku: mergedBunku,
           byHonbu: mergedHonbu
         });
+
+        if (data.settings) {
+          setSettings(data.settings);
+        }
       }
     } catch (err) {
       console.error('Failed to fetch stats:', err);
@@ -117,7 +122,7 @@ export default function Home() {
         const isNegative = payload.count < 0;
         setMessage({ 
           type: 'success', 
-          text: isNegative ? '対話数を減算（相殺）しました！' : '対話数を記録し、桜の木が成長しました！' 
+          text: isNegative ? `${settings.item_name}を減算（相殺）しました！` : `${settings.item_name}を記録し、桜の木が成長しました！` 
         });
         setFormData(prev => ({ ...prev, count: '' }));
         // 裏側で本物の最新データを取得し直して同期する
@@ -134,12 +139,12 @@ export default function Home() {
     }
   };
 
-  const rawProgress = stats.total / 500;
+  const rawProgress = stats.total / settings.target_count;
   const clampedProgress = Math.min(1, Math.max(0, rawProgress));
 
   return (
     <main className={styles.container}>
-      <h1 className={styles.title}>🌸 対話数で咲かせる桜の木 🌸</h1>
+      <h1 className={styles.title}>🌸 {settings.item_name}で咲かせる桜の木 🌸</h1>
 
       <div className={styles.sakuraContainer}>
         <SakuraTree progress={clampedProgress} />
@@ -150,7 +155,7 @@ export default function Home() {
         {/* 全体の集計（一番上） */}
         <div style={{ display: 'flex', justifyContent: 'center' }}>
           <div className={styles.statCard} style={{ width: '100%', maxWidth: '300px', background: 'rgba(255,255,255,0.9)' }}>
-            <div className={styles.statLabel} style={{ fontSize: '1.1rem' }}>全体の合計対話数</div>
+            <div className={styles.statLabel} style={{ fontSize: '1.1rem' }}>全体の合計{settings.item_name}</div>
             <div className={styles.statValue} style={{ fontSize: '2.5rem' }}>{stats.total}</div>
           </div>
         </div>
@@ -240,7 +245,7 @@ export default function Home() {
           </div>
 
           <div className={styles.formGroup}>
-            <label htmlFor="count">対話数（マイナスで相殺可能）</label>
+            <label htmlFor="count">{settings.item_name}（マイナスで相殺可能）</label>
             <input 
               type="number" 
               id="count" 
